@@ -1,0 +1,54 @@
+name: Contributor Experience Automation
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize]
+
+jobs:
+  auto-link-and-assign:
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Auto-Assign Issue to PR Author
+        uses: actions/github-script@v6
+        with:
+          script: |
+            const body = context.payload.pull_request.body || "";
+            const issueRegex = /Fixes #(\d+)/i;
+            const match = body.match(issueRegex);
+            
+            if (match) {
+              const issueNumber = parseInt(match[1]);
+              const author = context.payload.pull_request.user.login;
+              
+              try {
+                // Assign the PR author to the Issue
+                await github.rest.issues.addAssignees({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: issueNumber,
+                  assignees: [author]
+                });
+                console.log(`Successfully assigned @${author} to issue #${issueNumber}`);
+                
+                // Add a comment to confirm
+                await github.rest.issues.createComment({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: issueNumber,
+                  body: `👋 @${author} has linked PR #${context.payload.pull_request.number} to this issue. Auto-assigning them!`
+                });
+              } catch (error) {
+                console.log("Failed to assign (user might not be a member or issue closed): " + error.message);
+              }
+            } else {
+              console.log("No linked issue found in PR description.");
+            }
+
+      - name: Smart Labeling
+        uses: actions/labeler@v4
+        with:
+          repo-token: "${{ secrets.GITHUB_TOKEN }}"
+          sync-labels: true
